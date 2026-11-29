@@ -112,12 +112,12 @@ class AudioService {
     );
 
     if (viVoices.length > 0) {
-      const preferred = viVoices.find(v => 
-        v.name.toLowerCase().includes('linh') || 
-        v.name.toLowerCase().includes('female') || 
-        v.name.toLowerCase().includes('hoaimy') ||
-        v.name.toLowerCase().includes('natural')
-      );
+      const femaleRe = /hoaimy|linh|female|mai|chi|lan|huong|ngoc/i;
+      const maleRe = /\ban\b|namminh|\bmale\b/i;
+      const preferred =
+        viVoices.find(v => femaleRe.test(v.name)) ||
+        viVoices.find(v => v.name.toLowerCase().includes('natural') && !maleRe.test(v.name)) ||
+        viVoices.find(v => !maleRe.test(v.name));
       this.selectedVoice = preferred || viVoices[0];
       this.hasVietnameseSpeechVoice = true;
     } else {

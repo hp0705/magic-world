@@ -305,7 +305,9 @@
 
       <!-- 6. HANDWRITING CANVAS SCREEN -->
       <section id="screen-handwriting" class="screen-view">
-        <div class="handwriting-layout">
+        <div class="hw-screen-wrap">
+          <div id="hwQuickSelector" class="hw-quick-selector" style="display:none;"></div>
+          <div class="handwriting-layout">
           <!-- Left Canvas -->
           <div class="hw-canvas-container">
             <button id="hwStrokeBadge" class="hw-stroke-badge" type="button" title="Chạm để nghe tên nét">
@@ -339,11 +341,12 @@
               </button>
             </div>
 
-            <!-- Auto-appears when all strokes are completed (hold 1s to confirm) -->
+            <!-- Auto-appears when all strokes are completed (hold 1.2s to confirm) -->
             <button id="hwSkipBtn" class="action-btn btn-green hw-done-celebrate" style="display:none; width:100%;">
               ✓ Đã viết xong
             </button>
           </div>
+        </div>
         </div>
       </section>
 
@@ -635,15 +638,15 @@
   <script src="js/data/feedback.js?v=2026112608"></script>
   <script src="js/data/stories.js?v=2026112608"></script>
   <script src="js/data/strokes.js?v=2026112608"></script>
-  <script src="js/data/audioManifest.js?v=2026112702"></script>
+  <script src="js/data/audioManifest.js?v=2026112901"></script>
 
   <script src="js/services/audioService.js?v=2026112608"></script>
   <script src="js/services/progressService.js?v=2026112803"></script>
   <script src="js/services/quizService.js?v=2026112613"></script>
-  <script src="js/services/handwritingService.js?v=2026112803"></script>
+  <script src="js/services/handwritingService.js?v=2026112901"></script>
   <script src="js/services/storyService.js?v=2026112608"></script>
   <script src="js/services/matchingGameService.js?v=2026112613"></script>
 
-  <script src="js/app.js?v=2026112803"></script>
+  <script src="js/app.js?v=2026112901"></script>
 </body>
 </html>

@@ -288,8 +288,15 @@ class MagicWorldApp {
         modeBarEl.querySelectorAll('button').forEach(btn => {
           btn.addEventListener('click', () => {
             this.audio.playPop();
-            this.alphabetListMode = btn.dataset.alphaMode;
-            this.renderLessonListScreen();
+            if (btn.dataset.alphaMode === 'write') {
+              this.hwContext = { mode: 'alphabet-direct', returnScreen: 'lesson-list' };
+              this.showScreen('handwriting');
+              const letter = this.alphabetData[this.alphabetIndex] || this.alphabetData[0];
+              if (letter) this.speakWritingPrompt('letter', letter.lower);
+            } else {
+              this.alphabetListMode = 'read';
+              this.renderLessonListScreen();
+            }
           });
         });
       }
@@ -366,7 +373,7 @@ class MagicWorldApp {
       const divider = document.createElement('div');
       divider.id = 'vocabWriteSectionDivider';
       divider.className = 'lesson-section-divider';
-      divider.innerHTML = '<span>✍️ Tập viết từ vựng (viết từng chữ cái)</span><span style="font-size:13px; font-weight:700;">Chọn bài để tập viết</span>';
+      divider.innerHTML = '<span>✍️ Tập viết từ vựng (viết nguyên từ)</span><span style="font-size:13px; font-weight:700;">Chọn bài để tập viết</span>';
       gridEl.appendChild(divider);
 
       days.forEach(day => {
@@ -386,7 +393,11 @@ class MagicWorldApp {
           firstW.group || firstW.topic || `${words.length} từ`,
           status,
           statusLabel,
-          () => this.startVocabWordWriting(day, 0, 0)
+          () => {
+            this.startVocabWordWriting(day, 0);
+            const w = words[0];
+            if (w) this.speakWritingPrompt('word', w.text);
+          }
         );
       });
     } else if (mod === 'spelling') {
@@ -1108,45 +1119,103 @@ class MagicWorldApp {
     this.showScreen('world-map');
   }
 
-  startVocabWordWriting(day, wordIndex = 0, letterIndex = 0) {
+  async speakWritingPrompt(kind, spokenTarget) {
+    if (!this.audio || !spokenTarget) return;
+    this.audio.stopSpeaking();
+    const prefix = kind === 'word' ? 'bé mây tập viết từ' : 'bé mây tập viết chữ';
+    await this.audio.speak(prefix);
+    await this.audio.speak(spokenTarget);
+    await this.audio.speak('nhé');
+  }
+
+  startVocabWordWriting(day, wordIndex = 0) {
     const words = this.vocabDaysData[day] || [];
     if (!words.length) return;
     const word = words[wordIndex] || words[0];
-    const decompose = window.MagicWorld.HandwritingGrade && window.MagicWorld.HandwritingGrade.decomposeVietnameseWord;
-    const charSpecs = decompose ? decompose(word.text) : [];
-    if (!charSpecs.length) return;
+    const buildWord = window.MagicWorld.HandwritingGrade && window.MagicWorld.HandwritingGrade.buildWordStrokes;
+    const built = buildWord ? buildWord(word.text) : { strokes: [], totalWidth: 108 };
+    if (!built.strokes.length) return;
 
     this.hwContext = {
       mode: 'vocab-word',
       day,
       words,
       wordIndex,
-      letterIndex: Math.min(letterIndex, charSpecs.length - 1),
-      charSpecs,
+      wordText: word.text,
+      wordStrokes: built.strokes,
+      wordSpanX: built.totalWidth,
       returnScreen: 'lesson-list'
     };
     this.showScreen('handwriting');
   }
 
+  renderHandwritingQuickSelector() {
+    const selEl = document.getElementById('hwQuickSelector');
+    if (!selEl) return;
+    const ctx = this.hwContext || { mode: 'alphabet', returnScreen: 'alphabet' };
+
+    if (ctx.mode === 'alphabet-direct') {
+      selEl.style.display = 'flex';
+      selEl.innerHTML = `<div class="hw-quick-title">Tập viết 29 chữ cái tiếng Việt</div><div class="hw-quick-pills" id="hwQuickPills"></div>`;
+      const pillsEl = document.getElementById('hwQuickPills');
+      this.alphabetData.forEach((letter, idx) => {
+        const isWritten = !!(this.progress.data.letters[letter.id] && this.progress.data.letters[letter.id].written);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `hw-pill-btn ${isWritten ? 'written' : ''} ${idx === this.alphabetIndex ? 'active' : ''}`;
+        btn.textContent = letter.lower;
+        btn.addEventListener('click', () => {
+          this.alphabetIndex = idx;
+          this.renderHandwritingScreen();
+          this.speakWritingPrompt('letter', letter.lower);
+        });
+        pillsEl.appendChild(btn);
+      });
+      return;
+    }
+
+    if (ctx.mode === 'vocab-word' && ctx.words && ctx.words.length) {
+      selEl.style.display = 'flex';
+      selEl.innerHTML = `<div class="hw-quick-title">Tập viết từ vựng Ngày ${ctx.day}</div><div class="hw-quick-pills" id="hwQuickPills"></div>`;
+      const pillsEl = document.getElementById('hwQuickPills');
+      const writtenIds = this.progress.getVocabDayWriteProgress(ctx.day);
+      ctx.words.forEach((w, idx) => {
+        const isWritten = writtenIds.includes(w.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `hw-pill-btn ${isWritten ? 'written' : ''} ${idx === ctx.wordIndex ? 'active' : ''}`;
+        btn.textContent = w.text;
+        btn.addEventListener('click', () => {
+          this.startVocabWordWriting(ctx.day, idx);
+          this.speakWritingPrompt('word', w.text);
+        });
+        pillsEl.appendChild(btn);
+      });
+      return;
+    }
+
+    selEl.style.display = 'none';
+    selEl.innerHTML = '';
+  }
+
   // --- HANDWRITING SCREEN ---
   renderHandwritingScreen() {
+    this.renderHandwritingQuickSelector();
     const isVocabWord = this.hwContext && this.hwContext.mode === 'vocab-word';
     let strokeKey = 'a';
     let customStrokes = null;
+    let spanX = 108;
     const wordEl = document.getElementById('hwLetterWord');
 
     if (isVocabWord) {
       const ctx = this.hwContext;
       const word = ctx.words[ctx.wordIndex];
-      const spec = ctx.charSpecs[ctx.letterIndex] || ctx.charSpecs[0];
-      strokeKey = spec.strokeKey;
-      customStrokes = spec.strokes;
+      strokeKey = ctx.wordText;
+      customStrokes = ctx.wordStrokes;
+      spanX = ctx.wordSpanX || 108;
 
       if (wordEl && word) {
-        const charsHtml = ctx.charSpecs.map((c, idx) =>
-          `<span class="hw-word-char ${idx === ctx.letterIndex ? 'active' : ''}">${c.char}</span>`
-        ).join('');
-        wordEl.innerHTML = `Từ: ${charsHtml} (${this.renderEmojiHtml(word.emoji)}) <span style="font-size:13px; color:var(--color-primary-deep);">(${ctx.wordIndex + 1}/${ctx.words.length})</span>`;
+        wordEl.innerHTML = `Từ: <strong>${word.text}</strong> (${this.renderEmojiHtml(word.emoji)}) <span style="font-size:13px; color:var(--color-primary-deep);">(${ctx.wordIndex + 1}/${ctx.words.length})</span>`;
       }
     } else {
       const letter = this.alphabetData[this.alphabetIndex] || this.alphabetData[0];
@@ -1162,13 +1231,17 @@ class MagicWorldApp {
     if (svgContainer) {
       const strokesData = window.MagicWorld.Strokes || {};
       const guides = customStrokes || strokesData[strokeKey] || strokesData['a'] || [];
-      const pathsHtml = guides.map(st => `<path d="${st.d}" fill="none" stroke="#EC4899" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />`).join('');
+      const pathsHtml = guides.map(st => {
+        const dx = st.dx || 0;
+        return `<g transform="translate(${dx}, 0)"><path d="${st.d}" fill="none" stroke="#EC4899" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" /></g>`;
+      }).join('');
+      const vbW = Math.max(100, spanX);
       svgContainer.innerHTML = `
-        <svg viewBox="0 0 100 160" width="112" height="148" style="background:#FFF8FB; border-radius:14px; border:1.5px solid #FFC2DD; box-shadow:inset 0 1px 4px rgba(236,72,153,0.08);">
+        <svg viewBox="0 0 ${vbW} 160" width="136" height="148" style="background:#FFF8FB; border-radius:14px; border:1.5px solid #FFC2DD; box-shadow:inset 0 1px 4px rgba(236,72,153,0.08);">
           <!-- 3 clean ruling lines (trên, giữa, đáy) -->
-          <line x1="0" y1="64" x2="100" y2="64" stroke="#F9A8D4" stroke-width="1.2" stroke-dasharray="3,2" />
-          <line x1="0" y1="88" x2="100" y2="88" stroke="#FCE7F3" stroke-width="0.9" stroke-dasharray="2,2" />
-          <line x1="0" y1="112" x2="100" y2="112" stroke="#EC4899" stroke-width="2.4" />
+          <line x1="0" y1="64" x2="${vbW}" y2="64" stroke="#F9A8D4" stroke-width="1.2" stroke-dasharray="3,2" />
+          <line x1="0" y1="88" x2="${vbW}" y2="88" stroke="#FCE7F3" stroke-width="0.9" stroke-dasharray="2,2" />
+          <line x1="0" y1="112" x2="${vbW}" y2="112" stroke="#EC4899" stroke-width="2.4" />
           ${pathsHtml}
         </svg>
       `;
@@ -1178,7 +1251,7 @@ class MagicWorldApp {
     requestAnimationFrame(() => {
       if (this.handwriting) {
         this.handwriting.setupResolution();
-        this.handwriting.loadLetter(strokeKey, customStrokes);
+        this.handwriting.loadLetter(strokeKey, customStrokes, spanX);
       }
     });
   }
@@ -1906,17 +1979,14 @@ class MagicWorldApp {
     this.HoldButton(document.getElementById('hwSkipBtn'), () => this.getHoldDurationMs(), () => {
       const ctx = this.hwContext || { mode: 'alphabet', returnScreen: 'alphabet' };
       if (ctx.mode === 'vocab-word') {
-        if (ctx.letterIndex < ctx.charSpecs.length - 1) {
-          ctx.letterIndex++;
-          this.renderHandwritingScreen();
-          return;
-        }
         const finishedWord = ctx.words[ctx.wordIndex];
         if (finishedWord) {
           this.progress.markVocabWordWritten(ctx.day, finishedWord.id);
         }
         if (ctx.wordIndex < ctx.words.length - 1) {
-          this.startVocabWordWriting(ctx.day, ctx.wordIndex + 1, 0);
+          this.startVocabWordWriting(ctx.day, ctx.wordIndex + 1);
+          const nextW = ctx.words[ctx.wordIndex + 1];
+          if (nextW) this.speakWritingPrompt('word', nextW.text);
           return;
         }
         this.showHoldHint(`🎉 Bé đã viết xong hết từ Ngày ${ctx.day}!`);
@@ -1927,6 +1997,8 @@ class MagicWorldApp {
         if (this.alphabetIndex < this.alphabetData.length - 1) {
           this.alphabetIndex++;
           this.renderHandwritingScreen();
+          const nextL = this.alphabetData[this.alphabetIndex];
+          if (nextL) this.speakWritingPrompt('letter', nextL.lower);
           return;
         }
         this.showScreen('lesson-list');

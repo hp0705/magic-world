@@ -149,6 +149,7 @@ class HandwritingService {
     this.lastEvalDebug = null;
     this.width = 0;
     this.height = 0;
+    this.guideSpanX = 108;
   }
 
   setDifficulty(level) {
@@ -188,8 +189,9 @@ class HandwritingService {
     this.height = rect.height;
   }
 
-  loadLetter(letterKey, customStrokes = null) {
+  loadLetter(letterKey, customStrokes = null, guideSpanX = 108) {
     this.currentLetter = letterKey;
+    this.guideSpanX = guideSpanX || 108;
     const strokesData = window.MagicWorld.Strokes || {};
     this.strokesGuide = customStrokes || strokesData[letterKey] || strokesData['a'];
     this.currentStrokeIndex = 0;
@@ -313,8 +315,9 @@ class HandwritingService {
     ctx.fillStyle = "#FFF8FB";
     ctx.fillRect(0, 0, w, h);
 
-    const oliSize = Math.max(46, Math.min(Math.round(h * 0.165), 68));
-    const line1Y = Math.round(h * 0.66);      // Đáy (đậm)
+    const tr = this.getLetterTransform();
+    const oliSize = tr.oliSize;
+    const line1Y = tr.line1Y;               // Đáy (đậm)
     const line2Y = line1Y - oliSize;          // Giữa
     const line3Y = line1Y - (2 * oliSize);    // Trên
     const marginX = 24;
@@ -354,15 +357,19 @@ class HandwritingService {
     const h = this.height;
     const oliSize = Math.max(46, Math.min(Math.round(h * 0.165), 68));
     const line1Y = Math.round(h * 0.66);
-    const uniformScale = (oliSize * 2) / 48;
-    const centerX = Math.round(w / 2);
-    const offsetX = Math.round(centerX - (54 * uniformScale));
+    const spanX = this.guideSpanX || 108;
+    let uniformScale = (oliSize * 2) / 48;
+    if (w > 60 && spanX * uniformScale > w - 40) {
+      uniformScale = (w - 40) / spanX;
+    }
+    const effectiveOli = Math.max(22, Math.round(24 * uniformScale));
+    const offsetX = Math.round((w - spanX * uniformScale) / 2);
     const offsetY = Math.round(line1Y - (112 * uniformScale));
-    return { w, h, oliSize, line1Y, uniformScale, offsetX, offsetY };
+    return { w, h, oliSize: effectiveOli, line1Y, uniformScale, offsetX, offsetY, spanX };
   }
 
   // Sample points along an SVG path in canvas coordinates for forgiving stroke check
-  getGuideSamplePoints(svgPathD, transform, count = 20) {
+  getGuideSamplePoints(svgPathD, transform, count = 20, dx = 0) {
     const svgNS = 'http://www.w3.org/2000/svg';
     const pathEl = document.createElementNS(svgNS, 'path');
     pathEl.setAttribute('d', svgPathD);
@@ -371,7 +378,7 @@ class HandwritingService {
     for (let i = 0; i <= count; i++) {
       const pt = pathEl.getPointAtLength((totalLen * i) / count);
       pts.push({
-        x: transform.offsetX + pt.x * transform.uniformScale,
+        x: transform.offsetX + (pt.x + dx) * transform.uniformScale,
         y: transform.offsetY + pt.y * transform.uniformScale
       });
     }
@@ -391,9 +398,10 @@ class HandwritingService {
       const isCurrent = (idx === this.currentStrokeIndex);
       const isDone = (idx < this.currentStrokeIndex);
       const curShake = isCurrent ? shakeX : 0;
+      const dx = st.dx || 0;
 
       ctx.save();
-      ctx.translate(tr.offsetX + curShake, tr.offsetY);
+      ctx.translate(tr.offsetX + curShake + dx * tr.uniformScale, tr.offsetY);
       ctx.scale(tr.uniformScale, tr.uniformScale);
 
       const p = new Path2D(st.d);
@@ -429,7 +437,7 @@ class HandwritingService {
 
       // Blinking pink starting point dot & big order number for active stroke
       if (isCurrent && st.start) {
-        const sx = tr.offsetX + curShake + st.start.x * tr.uniformScale;
+        const sx = tr.offsetX + curShake + (st.start.x + dx) * tr.uniformScale;
         const sy = tr.offsetY + st.start.y * tr.uniformScale;
         const pulse = (Math.sin(now * 0.006) + 1) * 0.5; // 0..1
 
@@ -510,7 +518,7 @@ class HandwritingService {
     // Special forgiving check for dot tone mark ("Dấu nặng")
     if (st.isDot && st.start) {
       if (this.userPoints.length === 0) return;
-      const sx = tr.offsetX + st.start.x * tr.uniformScale;
+      const sx = tr.offsetX + (st.start.x + (st.dx || 0)) * tr.uniformScale;
       const sy = tr.offsetY + st.start.y * tr.uniformScale;
       const p0 = this.userPoints[0];
       const pLast = this.userPoints[this.userPoints.length - 1];
@@ -523,7 +531,7 @@ class HandwritingService {
       return;
     }
 
-    const { pts: guidePts, totalLen } = this.getGuideSamplePoints(st.d, tr, HW_CONSTANTS.RESAMPLE_COUNT);
+    const { pts: guidePts, totalLen } = this.getGuideSamplePoints(st.d, tr, HW_CONSTANTS.RESAMPLE_COUNT, st.dx || 0);
 
     if (this.userPoints.length < 3) {
       this.handleWrongStroke('too-short', { startOk: false, directionOk: false, coverage: 0, tidyRatio: 0, score: 0 });
@@ -553,7 +561,8 @@ class HandwritingService {
 
     // Check if the child drew a later stroke out of order (e.g. stroke 2 before stroke 1)
     for (let k = this.currentStrokeIndex + 1; k < this.strokesGuide.length; k++) {
-      const laterGuide = this.getGuideSamplePoints(this.strokesGuide[k].d, tr, HW_CONSTANTS.RESAMPLE_COUNT).pts;
+      const laterSt = this.strokesGuide[k];
+      const laterGuide = this.getGuideSamplePoints(laterSt.d, tr, HW_CONSTANTS.RESAMPLE_COUNT, laterSt.dx || 0).pts;
       const laterRes = gradeStroke(this.userPoints, laterGuide, H, 'easy');
       if (laterRes.passed || (laterRes.startOk && laterRes.coverage >= 0.55)) {
         this.handleWrongStroke('wrong-order', evalRes);
@@ -629,7 +638,7 @@ class HandwritingService {
     if (!st) return;
     this.demoRunning = true;
     const tr = this.getLetterTransform();
-    const { pts } = this.getGuideSamplePoints(st.d, tr, 20);
+    const { pts } = this.getGuideSamplePoints(st.d, tr, 20, st.dx || 0);
     let step = 0;
     const anim = () => {
       if (!this.demoRunning || step >= pts.length) {
@@ -863,5 +872,74 @@ function decomposeVietnameseWord(wordText) {
   return result;
 }
 
-window.MagicWorld.HandwritingGrade = { HW_CONSTANTS, resampleStrokePoints, gradeStroke, decomposeVietnameseWord };
+const LETTER_ADVANCE_X = {
+  a: 54, aw: 54, aa: 54, b: 40, c: 40, d: 54, dd: 54,
+  e: 48, ee: 48, g: 44, h: 48, i: 28, k: 42, l: 26,
+  m: 68, n: 52, o: 50, oo: 50, ow: 52, p: 42, q: 46,
+  r: 36, s: 36, t: 36, u: 46, uw: 48, v: 44, x: 44, y: 38
+};
+
+const LETTER_MIN_X = {
+  a: 30, aw: 30, aa: 30, b: 40, c: 36, d: 28, dd: 28,
+  e: 28, ee: 28, g: 30, h: 38, i: 46, k: 38, l: 48,
+  m: 25, n: 32, o: 26, oo: 26, ow: 26, p: 40, q: 30,
+  r: 40, s: 38, t: 36, u: 32, uw: 32, v: 36, x: 40, y: 34
+};
+
+function buildWordStrokes(wordText) {
+  const strokesData = window.MagicWorld.Strokes || {};
+  const chars = Array.from((wordText || '').toLowerCase());
+  const allStrokes = [];
+  let cursorX = 10;
+  let globalOrder = 1;
+
+  for (const ch of chars) {
+    if (ch === ' ') {
+      cursorX += 26;
+      continue;
+    }
+    const nfd = ch.normalize('NFD');
+    let tone = null;
+    let baseChars = '';
+    for (const part of Array.from(nfd)) {
+      if (VN_TONE_MARKS[part]) {
+        tone = VN_TONE_MARKS[part];
+      } else {
+        baseChars += part;
+      }
+    }
+    const baseLetter = baseChars.normalize('NFC');
+    const strokeKey = VN_BASE_TO_STROKE_KEY[baseLetter];
+    if (!strokeKey || !strokesData[strokeKey]) continue;
+
+    const minX = LETTER_MIN_X[strokeKey] ?? 30;
+    const advX = LETTER_ADVANCE_X[strokeKey] ?? 48;
+    const dx = cursorX - minX;
+
+    const baseStrokes = strokesData[strokeKey].map(s => ({
+      ...s,
+      dx,
+      order: globalOrder++,
+      start: s.start ? { ...s.start } : undefined
+    }));
+    allStrokes.push(...baseStrokes);
+
+    const hasHatOrBreve = ['aw', 'aa', 'ee', 'oo'].includes(strokeKey);
+    if (tone) {
+      const toneStroke = buildToneStroke(tone, globalOrder++, hasHatOrBreve);
+      if (toneStroke) {
+        toneStroke.dx = dx;
+        allStrokes.push(toneStroke);
+      }
+    }
+    cursorX += advX + 8;
+  }
+
+  return {
+    strokes: allStrokes,
+    totalWidth: Math.max(108, cursorX + 10)
+  };
+}
+
+window.MagicWorld.HandwritingGrade = { HW_CONSTANTS, resampleStrokePoints, gradeStroke, decomposeVietnameseWord, buildWordStrokes };
 window.MagicWorld.HandwritingService = new HandwritingService();

@@ -58,12 +58,12 @@
   --color-primary: #EC4899;
   --color-primary-light: #FF6FAE;
   --color-primary-deep: #BE185D;
-  --color-bg-1: #FFE4F0;
-  --color-bg-2: #FFF5FA;
-  --color-bg-3: #F3E5FF;
-  --color-surface-soft: #FFF0F7;
-  --color-border-soft: #FFC2DD;
-  --color-border-mid: #F9A8D4;
+  --color-bg-1: #FFC2DF;
+  --color-bg-2: #FFE3F1;
+  --color-bg-3: #F2C6EC;
+  --color-surface-soft: #FFE4F1;
+  --color-border-soft: #F9A8D4;
+  --color-border-mid: #F472B6;
   --color-accent: #B388FF;
   --color-accent-deep: #7A3FD1;
   --color-text: #3A1F4D;
@@ -71,7 +71,7 @@
   /* Semantic aliases */
   --color-ice: var(--color-primary-light);
   --color-ice-deep: var(--color-primary-deep);
-  --color-snow: #FFF8FB;
+  --color-snow: #FFF5FA;
   --color-aurora: var(--color-accent);
   --color-aurora-deep: var(--color-accent-deep);
   --color-gold: #FFD166;
@@ -82,8 +82,8 @@
   --color-tone: #7A3FD1;
   --color-correct: #12803F;
   --color-try-again: #B45309;
-  --color-card-bg: rgba(255, 255, 255, 0.95);
-  --color-card-border: rgba(255, 194, 221, 0.85);
+  --color-card-bg: rgba(255, 232, 244, 0.94);
+  --color-card-border: #F9A8D4;
   
   --radius-card: 28px;
   --radius-pill: 999px;
@@ -160,7 +160,7 @@ h1, h2, h3, .letter-hero-text, .word-hero-text, .zone-title, .quiz-target-word, 
   align-items: center;
   justify-content: space-between;
   padding: 0 clamp(8px, 2vw, 14px);
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 230, 243, 0.92);
   backdrop-filter: blur(14px);
   border-radius: var(--radius-pill);
   box-shadow: 0 4px 18px rgba(236, 72, 153, 0.2);
@@ -354,7 +354,7 @@ h1, h2, h3, .letter-hero-text, .word-hero-text, .zone-title, .quiz-target-word, 
 }
 
 .zone-card {
-  background: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(170deg, #FFF5FA 0%, #FFE0EF 100%);
   border-radius: 22px;
   padding: 16px;
   display: flex;
@@ -436,7 +436,7 @@ h1, h2, h3, .letter-hero-text, .word-hero-text, .zone-title, .quiz-target-word, 
 .lesson-visual-pane {
   height: 100%;
   min-height: 0;
-  background: linear-gradient(135deg, var(--color-surface-soft) 0%, var(--color-bg-1) 100%);
+  background: linear-gradient(180deg, #FFD6EA 0%, #FFB8DA 100%);
   border-radius: 24px;
   display: flex;
   flex-direction: column;
